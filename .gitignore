@@ -1,0 +1,19 @@
+# Python virtual environment
+.venv/
+venv/
+ENV/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Large Model weights
+*.pt
+*.pth
+*.onnx
+
+# OS & Temp files
+.DS_Store
+Thumbs.db
+.cache
+.pytest_cache

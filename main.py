@@ -1,9 +1,14 @@
-import os
+import io
+import base64
 from contextlib import asynccontextmanager
 from typing import Optional
-from fastapi import FastAPI
+import cv2
+import numpy as np
+from PIL import Image
+from fastapi import FastAPI, File, UploadFile, Form, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from model import SignModel
+from filters import apply_degradations
 
 # Global model reference
 sign_model: Optional[SignModel] = None
@@ -37,6 +42,15 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+def encode_img_to_base64_jpeg(img_rgb: np.ndarray, quality: int = 90) -> str:
+    """Encodes an RGB NumPy array to a base64 JPEG data URL."""
+    bgr = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2BGR)
+    success, buffer = cv2.imencode(".jpg", bgr, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
+    if not success:
+        raise ValueError("Failed to encode image to JPEG format")
+    b64_str = base64.b64encode(buffer).decode("utf-8")
+    return f"data:image/jpeg;base64,{b64_str}"
+
 @app.get("/")
 def root():
     return {
@@ -50,4 +64,55 @@ def health_check():
     return {
         "status": "healthy",
         "model_loaded": sign_model is not None
+    }
+
+@app.post("/api/predict")
+async def predict_sign(
+    file: UploadFile = File(...),
+    low_light: bool = Form(False),
+    motion_blur: bool = Form(False),
+    sensor_noise: bool = Form(False),
+):
+    """
+    Classifies a hand sign image under specified environmental degradation stress.
+    Applies real-time degradation pipeline and returns Top-1 & Top-5 predictions
+    along with the base64-encoded degraded input image for side-by-side comparison.
+    """
+    if not sign_model:
+        raise HTTPException(status_code=503, detail="Classification model is not initialized")
+
+    # Read uploaded image bytes
+    try:
+        contents = await file.read()
+        pil_img = Image.open(io.BytesIO(contents)).convert("RGB")
+        img_rgb = np.array(pil_img)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Invalid image file: {str(e)}")
+
+    # Apply degradation filters sequentially as requested
+    degraded_rgb = apply_degradations(
+        img_rgb,
+        low_light=low_light,
+        motion_blur=motion_blur,
+        sensor_noise=sensor_noise
+    )
+
+    # Encode degraded version for frontend side-by-side visualization
+    degraded_b64 = encode_img_to_base64_jpeg(degraded_rgb)
+
+    # Execute classification inference (imgsz=128)
+    prediction = sign_model.predict(degraded_rgb)
+
+    return {
+        "top1_label": prediction["top1_label"],
+        "top1_confidence": prediction["top1_confidence"],
+        "top1_idx": prediction["top1_idx"],
+        "top5": prediction["top5"],
+        "inference_time_ms": prediction["inference_time_ms"],
+        "degraded_image": degraded_b64,
+        "applied_filters": {
+            "low_light": low_light,
+            "motion_blur": motion_blur,
+            "sensor_noise": sensor_noise,
+        }
     }

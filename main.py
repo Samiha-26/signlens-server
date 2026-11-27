@@ -1,7 +1,7 @@
 import io
 import base64
 from contextlib import asynccontextmanager
-from typing import Optional
+from typing import Optional, Dict, Any
 import cv2
 import numpy as np
 from PIL import Image
@@ -64,6 +64,27 @@ def health_check():
     return {
         "status": "healthy",
         "model_loaded": sign_model is not None
+    }
+
+@app.get("/api/info")
+def get_model_info():
+    """Returns model architecture parameters, input resolution, and class index mapping."""
+    if not sign_model:
+        raise HTTPException(status_code=503, detail="Classification model is not initialized")
+
+    return {
+        "model_name": "Augmented YOLOv8n-cls",
+        "task": "Image Classification",
+        "input_resolution": "128x128",
+        "input_channels": "RGB (Converted to BGR for predict)",
+        "num_classes": sign_model.num_classes,
+        "classes": sign_model.names,
+        "supported_stresses": [
+            {"id": "low_light", "name": "Low-Light", "description": "50% Luminance Reduction (0.5x)"},
+            {"id": "motion_blur", "name": "Motion Blur", "description": "32x32 Spatial Downsampling"},
+            {"id": "sensor_noise", "name": "Sensor Noise", "description": "Gaussian Noise (std=25.5)"}
+        ],
+        "status": "ready"
     }
 
 @app.post("/api/predict")

@@ -1,12 +1,14 @@
+import os
 import io
 import base64
 from contextlib import asynccontextmanager
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, List
 import cv2
 import numpy as np
 from PIL import Image
 from fastapi import FastAPI, File, UploadFile, Form, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from model import SignModel
 from filters import apply_degradations
 
@@ -86,6 +88,34 @@ def get_model_info():
         ],
         "status": "ready"
     }
+
+@app.get("/api/samples")
+def list_sample_signs():
+    """Returns bundled sample signs for 1-click test demonstrations."""
+    samples_dir = os.path.join(os.path.dirname(__file__), "samples")
+    if not os.path.exists(samples_dir):
+        return []
+
+    items = []
+    for f in sorted(os.listdir(samples_dir)):
+        if f.lower().endswith((".jpg", ".jpeg", ".png")):
+            name = f.split(".")[0].replace("_", " ").title()
+            items.append({
+                "id": f.split(".")[0],
+                "name": name,
+                "filename": f,
+                "url": f"/api/samples/{f}"
+            })
+    return items
+
+@app.get("/api/samples/{filename}")
+def get_sample_image(filename: str):
+    """Serves a static sample image."""
+    samples_dir = os.path.join(os.path.dirname(__file__), "samples")
+    file_path = os.path.join(samples_dir, filename)
+    if not os.path.exists(file_path):
+        raise HTTPException(status_code=404, detail="Sample sign image not found")
+    return FileResponse(file_path, media_type="image/jpeg")
 
 @app.post("/api/predict")
 async def predict_sign(

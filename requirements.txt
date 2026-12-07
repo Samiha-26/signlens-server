@@ -2,6 +2,7 @@
 torch>=2.0.0
 torchvision>=0.15.0
 ultralytics>=8.0.0
+tensorflow>=2.16.0
 
 # API & Web Server
 fastapi>=0.100.0

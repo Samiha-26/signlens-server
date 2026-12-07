@@ -22,7 +22,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy application code, sample images, and model weights
 COPY main.py model.py filters.py ./
 COPY samples/ ./samples/
-COPY best.pt .
+COPY best.pt mobilenet_aug.keras efficientnet_aug.keras ./
 
 # Default port 7860 (Hugging Face Spaces), overridable via $PORT (Railway/Render)
 EXPOSE 7860
